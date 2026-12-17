@@ -33,8 +33,11 @@
   ],
   "author": "huozhi",
   "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0"
+  },
   "peerDependencies": {
-    "rollup": "^2.0.0 || ^3.0.0 || ^4.0.0"
+    "rollup": "^4.0.0 || ^5.0.0"
   },
   "dependencies": {
     "magic-string": "^0.30.5"
@@ -52,8 +55,7 @@
     "jest": "^29.6.1",
     "rollup": "^4.24.0",
     "rollup-plugin-swc3": "^0.11.0",
-    "rollup2": "npm:rollup@^2.79.1",
-    "rollup3": "npm:rollup@^3.28.1",
+    "rollup5": "npm:rollup@^5.0.2",
     "typescript": "^5.1.6"
   },
   "packageManager": "pnpm@8.7.1"

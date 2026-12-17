@@ -76,7 +76,3 @@ export const runTests = (rollupImpl: typeof rollup, version: number) => {
     expect(output).toMatchSnapshot();
   })
 }
-
-describe('preserve-directive (rollup 4)', () => {
-  runTests(rollup, 4);
-});
