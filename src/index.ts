@@ -223,9 +223,16 @@ function preserveDirectives(): Plugin {
 
       let magicString: MagicString | null = null
 
+      if (outputDirectives.has('use client') && outputDirectives.has('use server')) {
+        this.warn({
+          code: 'CONFLICTING_DIRECTIVES',
+          message: `[rollup-preserve-directives]: chunk "${chunk.fileName}" has both 'use client' and 'use server' modules, and gets both directives. Split them into separate chunks, for example with \`output.manualChunks\`.`,
+        })
+      }
+
       if (outputDirectives.size) {
         magicString ||= new MagicString(code)
-        magicString.prepend(`${Array.from(outputDirectives).map(directive => `'${directive}';`).join('\n')}\n`)
+        magicString.prepend(`${Array.from(outputDirectives).map(quoteDirective).join('\n')}\n`)
       }
       // determine if any of the modules have a shebang
       // if so, prepend it to the output
@@ -257,6 +264,17 @@ function preserveDirectives(): Plugin {
       return
     },
   }
+}
+
+/**
+ * The statement for a directive. Rollup gives the directive's value, with
+ * escapes already applied, so quotes, backslashes and line breaks in it are
+ * escaped again.
+ */
+function quoteDirective(directive: string): string {
+  return /['\\\r\n\u2028\u2029]/.test(directive)
+    ? `${JSON.stringify(directive)};`
+    : `'${directive}';`
 }
 
 export default preserveDirectives;
