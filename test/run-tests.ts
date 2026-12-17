@@ -7,7 +7,6 @@ export const runTests = (rollupImpl: typeof rollup, version: number) => {
   it('should preserve shebang', async () => {
     const output = await tester(rollupImpl, {
       input: 'shebang/index.ts',
-      version,
     });
 
     expect(output).toMatchSnapshot();
