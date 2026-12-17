@@ -45,17 +45,16 @@
   "devDependencies": {
     "@rollup/plugin-commonjs": "^29.1.2",
     "@swc/core": "^1.16.31",
-    "@swc/helpers": "^0.5.1",
     "@swc/jest": "^0.2.39",
-    "@types/estree": "^1.0.1",
+    "@types/estree": "^1.0.11",
     "@types/jest": "^30.0.0",
-    "@types/node": "^22.20.8",
-    "acorn": "^8.10.0",
+    "@types/node": "^24.19.5",
+    "@typescript/typescript6": "^6.0.2",
     "bunchee": "^7.1.1",
     "jest": "^30.5.2",
-    "rollup": "^4.24.0",
+    "rollup": "^4.71.1",
     "rollup5": "npm:rollup@^5.0.2",
-    "typescript": "^5.9.3"
+    "typescript": "^7.1.2"
   },
   "packageManager": "pnpm@8.7.1"
 }

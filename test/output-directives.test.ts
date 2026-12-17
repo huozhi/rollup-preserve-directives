@@ -27,7 +27,7 @@ describe.each([
       input: path.join(dir, 'index.js'),
       plugins: [preserveDirectives()] as any,
       onwarn(warning) {
-        warnings.push(warning.pluginCode ?? warning.code!);
+        warnings.push(String(warning.pluginCode ?? warning.code));
       },
     });
     const { output } = await bundle.generate({ format: 'esm' });
