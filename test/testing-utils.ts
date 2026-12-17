@@ -2,7 +2,7 @@ import path from 'path';
 import { Module } from 'module';
 import type { rollup, Plugin as RollupPlugin } from 'rollup';
 
-import { swc } from 'rollup-plugin-swc3';
+import { swc } from './swc-plugin';
 import preserveDirective from '../src';
 
 import type { ExternalOption, InputOption } from 'rollup';
