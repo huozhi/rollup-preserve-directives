@@ -16,6 +16,60 @@ interface PreserveDirectiveMeta {
   shebang: string | null
 }
 
+/**
+ * Whether the code at `start`, past whitespace and comments, is a string
+ * literal: the only way a directive prologue can begin.
+ */
+function startsWithStringLiteral(code: string, start: number): boolean {
+  let i = start
+  const length = code.length
+  while (i < length) {
+    const char = code.charCodeAt(i)
+    // Whitespace, line terminators and the byte order mark
+    if (
+      char === 32 || char === 9 || char === 10 || char === 13 || char === 11 ||
+      char === 12 || char === 0xa0 || char === 0xfeff || char === 0x2028 ||
+      char === 0x2029 || (char > 127 && /\s/.test(code[i]))
+    ) {
+      i++
+    } else if (char === 47 /* / */ && code.charCodeAt(i + 1) === 47) {
+      while (i < length && !/[\n\r\u2028\u2029]/.test(code[i])) i++
+    } else if (char === 47 && code.charCodeAt(i + 1) === 42 /* * */) {
+      const end = code.indexOf('*/', i + 2)
+      if (end === -1) return false
+      i = end + 2
+    } else {
+      return char === 39 /* ' */ || char === 34 /* " */
+    }
+  }
+  return false
+}
+
+/**
+ * Removes the ranges so that every other character stays at its line and
+ * column, and no source map is needed. A range with only whitespace after it
+ * on its line is deleted with the whitespace around it. Otherwise later code
+ * on the line would move, so the range becomes spaces instead.
+ */
+function blankOut(code: string, ranges: [number, number][]): string {
+  let result = ''
+  let last = 0
+  for (let [start, end] of ranges) {
+    let lineEnd = end
+    while (lineEnd < code.length && (code[lineEnd] === ' ' || code[lineEnd] === '\t')) lineEnd++
+    const restIsBlank = lineEnd === code.length || /[\r\n\u2028\u2029]/.test(code[lineEnd])
+    if (restIsBlank) {
+      while (start > last && (code[start - 1] === ' ' || code[start - 1] === '\t')) start--
+      result += code.slice(last, start)
+      last = lineEnd
+    } else {
+      result += code.slice(last, start) + ' '.repeat(end - start)
+      last = end
+    }
+  }
+  return result + code.slice(last)
+}
+
 function readMeta(
   getModuleInfo: (id: string) => { meta: Record<string, any> } | null,
   id: string,
@@ -34,10 +88,8 @@ function preserveDirectives(): Plugin {
           return null;
         }
 
-        const magicString: MagicString = new MagicString(code);
-
-        // MagicString's `hasChanged()` is slow, so we track the change manually
-        let hasChanged = false;
+        // Ranges of `code` to blank out, see `blankOut`
+        const removed: [number, number][] = [];
         let shebang: string | null = null;
         const directives = new Set<string>();
 
@@ -67,78 +119,79 @@ function preserveDirectives(): Plugin {
           if (firstNewLineIndex) {
             shebang = code.slice(0, firstNewLineIndex)
 
-            magicString.remove(0, firstNewLineIndex + 1);
-            hasChanged = true;
+            removed.push([0, firstNewLineIndex]);
           }
         }
 
-        /**
-         * rollup's built-in parser returns an extended version of ESTree Node.
-         */
-        let ast: null | Node = null;
-        try {
-          
-          // The original code, shebang included, so that node positions are
-          // positions in `code`, which `magicString` edits.
-          // Rollup 5 types the result as its own readonly AST, which is
-          // ESTree compatible for what is read here.
-          ast = this.parse(code, {
-            allowReturnOutsideFunction: true,
-          }) as unknown as Node;
-        } catch (e) {
-          this.warn({
-            code: 'PARSE_ERROR',
-            message: `[rollup-preserve-directives]: failed to parse "${id}" and extract the directives. make sure you have added "rollup-preserve-directives" to the last of your plugins list, after swc/babel/esbuild/typescript or any other transform plugins.`
-          });
-
-          return null;
-        }
-
-        // Exit if the root of the AST is not a Program
-        if (ast.type !== 'Program') {
-          return null;
-        }
-
-        for (const node of ast.body) {
-          // Only parse the top level directives, once reached to the first non statement literal node, stop parsing
-          if (node.type !== 'ExpressionStatement') {
-            break;
-          }
-
-          let directive: string | null = null;
+        // Directives are string literal statements at the very start of a
+        // module. Most modules start with something else, and are not parsed.
+        if (startsWithStringLiteral(code, shebang === null ? 0 : shebang.length + 1)) {
           /**
-           * rollup and estree defines `directive` field on the `ExpressionStatement` node:
-           * https://github.com/rollup/rollup/blob/fecf0cfe14a9d79bb0eff4ad475174ce72775ead/src/ast/nodes/ExpressionStatement.ts#L10
+           * rollup's built-in parser returns an extended version of ESTree Node.
            */
-          if ('directive' in node) {
-            directive = node.directive;
-          } else if (node.expression.type === 'Literal' && typeof node.expression.value === 'string' && directiveRegex.test(node.expression.value)) {
-            directive = node.expression.value;
+          let ast: null | Node = null;
+          try {
+            // The original code, shebang included, so that node positions are
+            // positions in `code`.
+            // Rollup 5 types the result as its own readonly AST, which is
+            // ESTree compatible for what is read here.
+            ast = this.parse(code, {
+              allowReturnOutsideFunction: true,
+            }) as unknown as Node;
+          } catch (e) {
+            this.warn({
+              code: 'PARSE_ERROR',
+              message: `[rollup-preserve-directives]: failed to parse "${id}" and extract the directives. make sure you have added "rollup-preserve-directives" to the last of your plugins list, after swc/babel/esbuild/typescript or any other transform plugins.`
+            });
+
+            return null;
           }
 
-          if (directive) {
-            directives.add(directive);
+          // Exit if the root of the AST is not a Program
+          if (ast.type !== 'Program') {
+            return null;
+          }
 
+          for (const node of ast.body) {
+            // Only parse the top level directives, once reached to the first non statement literal node, stop parsing
+            if (node.type !== 'ExpressionStatement') {
+              break;
+            }
+
+            let directive: string | null = null;
             /**
-             * rollup has extended acorn node with the `start` and the `end` field
-             * https://github.com/rollup/rollup/blob/fecf0cfe14a9d79bb0eff4ad475174ce72775ead/src/ast/nodes/shared/Node.ts#L33
-             *
-             * However, typescript doesn't know that, so we add type guards for typescript
-             * to infer.
+             * rollup and estree defines `directive` field on the `ExpressionStatement` node:
+             * https://github.com/rollup/rollup/blob/fecf0cfe14a9d79bb0eff4ad475174ce72775ead/src/ast/nodes/ExpressionStatement.ts#L10
              */
-            if (
-              'start' in node
-              && typeof node.start === 'number'
-              && 'end' in node
-              && typeof node.end === 'number'
-            ) {
-              magicString.remove(node.start, node.end);
-              hasChanged = true;
+            if ('directive' in node) {
+              directive = node.directive;
+            } else if (node.expression.type === 'Literal' && typeof node.expression.value === 'string' && directiveRegex.test(node.expression.value)) {
+              directive = node.expression.value;
+            }
+
+            if (directive) {
+              directives.add(directive);
+
+              /**
+               * rollup has extended acorn node with the `start` and the `end` field
+               * https://github.com/rollup/rollup/blob/fecf0cfe14a9d79bb0eff4ad475174ce72775ead/src/ast/nodes/shared/Node.ts#L33
+               *
+               * However, typescript doesn't know that, so we add type guards for typescript
+               * to infer.
+               */
+              if (
+                'start' in node
+                && typeof node.start === 'number'
+                && 'end' in node
+                && typeof node.end === 'number'
+              ) {
+                removed.push([node.start, node.end]);
+              }
             }
           }
         }
 
-        if (!hasChanged) {
+        if (!removed.length) {
           // If nothing has changed, we can avoid the expensive `toString()` and `generateMap()` calls
           return null;
         }
@@ -151,8 +204,9 @@ function preserveDirectives(): Plugin {
         }
 
         return {
-          code: magicString.toString(),
-          map: magicString.generateMap({ hires: true }),
+          code: blankOut(code, removed),
+          // Nothing has moved, so the mappings of the code are still right.
+          map: null,
           meta: metaState
         }
       }
@@ -190,7 +244,7 @@ function preserveDirectives(): Plugin {
 
       return {
         code: magicString.toString(),
-        map: sourcemap ? magicString.generateMap({ hires: true }) : null
+        map: sourcemap ? magicString.generateMap({ hires: 'boundary' }) : null
       }
     },
 
