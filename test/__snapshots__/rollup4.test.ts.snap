@@ -1,4 +1,4 @@
-// Jest Snapshot v1, https://goo.gl/fbAQLP
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
 
 exports[`preserve-directive (rollup 4) fix string constant introduced by rollup commonjs 1`] = `
 {
@@ -8,11 +8,20 @@ function getDefaultExportFromCjs (x) {
 	return x && x.__esModule && Object.prototype.hasOwnProperty.call(x, 'default') ? x['default'] : x;
 }
 
-const { useState } = require$$0;
-var commonjsVirtualModules = function client() {
-    return useState(null);
-};
-var index = /*@__PURE__*/ getDefaultExportFromCjs(commonjsVirtualModules);
+var commonjsVirtualModules;
+var hasRequiredCommonjsVirtualModules;
+function requireCommonjsVirtualModules() {
+    if (hasRequiredCommonjsVirtualModules) return commonjsVirtualModules;
+    hasRequiredCommonjsVirtualModules = 1;
+    const { useState } = require$$0;
+    commonjsVirtualModules = function client() {
+        return useState(null);
+    };
+    return commonjsVirtualModules;
+}
+
+var commonjsVirtualModulesExports = requireCommonjsVirtualModules();
+var index = /*@__PURE__*/getDefaultExportFromCjs(commonjsVirtualModulesExports);
 
 export { index as default };
 ",
