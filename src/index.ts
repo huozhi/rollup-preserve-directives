@@ -78,10 +78,11 @@ function preserveDirectives(): Plugin {
         let ast: null | Node = null;
         try {
           
-          // Parsed without the shebang, which has been removed above.
+          // The original code, shebang included, so that node positions are
+          // positions in `code`, which `magicString` edits.
           // Rollup 5 types the result as its own readonly AST, which is
           // ESTree compatible for what is read here.
-          ast = this.parse(magicString.toString(), {
+          ast = this.parse(code, {
             allowReturnOutsideFunction: true,
           }) as unknown as Node;
         } catch (e) {
