@@ -6,18 +6,24 @@ import MagicString from 'magic-string'
 const availableESExtensionsRegex = /\.(m|c)?(j|t)sx?$/
 const directiveRegex = /^use (\w+)$/
 
+/**
+ * What this plugin finds in a module, kept in the module's `meta` under
+ * `preserveDirectives`. Rollup caches it with the transformed module, so it is
+ * up to date with the code in watch mode and when a cache is reused.
+ */
 interface PreserveDirectiveMeta {
-  // shebang map: facadeModuleId (origin entry ids), value is the shebang string
-  shebangs: Map<string, string>
-  directives: Record<string, Set<string>>
+  directives: string[]
+  shebang: string | null
+}
+
+function readMeta(
+  getModuleInfo: (id: string) => { meta: Record<string, any> } | null,
+  id: string,
+): PreserveDirectiveMeta | undefined {
+  return getModuleInfo(id)?.meta.preserveDirectives
 }
 
 function preserveDirectives(): Plugin {
-  const meta: PreserveDirectiveMeta = {
-    shebangs: new Map<string, string>(),
-    directives: {},
-  }
-
   return {
     name: 'preserve-directives',
     transform: {
@@ -32,6 +38,8 @@ function preserveDirectives(): Plugin {
 
         // MagicString's `hasChanged()` is slow, so we track the change manually
         let hasChanged = false;
+        let shebang: string | null = null;
+        const directives = new Set<string>();
 
         /**
          * Here we are making 3 assumptions:
@@ -57,10 +65,7 @@ function preserveDirectives(): Plugin {
           }
 
           if (firstNewLineIndex) {
-            meta.shebangs.set(
-              id,
-              code.slice(0, firstNewLineIndex)
-            )
+            shebang = code.slice(0, firstNewLineIndex)
 
             magicString.remove(0, firstNewLineIndex + 1);
             hasChanged = true;
@@ -111,8 +116,7 @@ function preserveDirectives(): Plugin {
           }
 
           if (directive) {
-            meta.directives[id] ||= new Set<string>();
-            meta.directives[id].add(directive);
+            directives.add(directive);
 
             /**
              * rollup has extended acorn node with the `start` and the `end` field
@@ -138,17 +142,12 @@ function preserveDirectives(): Plugin {
           return null;
         }
 
-        const metaState: {
+        const metaState: { preserveDirectives: PreserveDirectiveMeta } = {
           preserveDirectives: {
-            directives: string[],
-            shebang: string | null
+            directives: Array.from(directives),
+            shebang,
           }
-        } = {
-          preserveDirectives: {
-            directives: Array.from(meta.directives[id] || []),
-            shebang: meta.shebangs.get(id) || null,
-          }
-        }        
+        }
 
         return {
           code: magicString.toString(),
@@ -159,12 +158,7 @@ function preserveDirectives(): Plugin {
     },
     renderChunk(code, chunk, { sourcemap }) {
       const outputDirectives = chunk.moduleIds
-        .map((id) => {
-          if (meta.directives[id]) {
-            return meta.directives[id];
-          }
-          return null;
-        })
+        .map((id) => readMeta(this.getModuleInfo, id)?.directives ?? null)
         .reduce<Set<string>>((acc, directives) => {
           if (directives) {
             directives.forEach((directive) => acc.add(directive));
@@ -181,14 +175,14 @@ function preserveDirectives(): Plugin {
       // determine if any of the modules have a shebang
       // if so, prepend it to the output
       const shebang = chunk.facadeModuleId
-        ? meta.shebangs.get(chunk.facadeModuleId) || null
+        ? readMeta(this.getModuleInfo, chunk.facadeModuleId)?.shebang ?? null
         : null
       if (shebang) {
         magicString ||= new MagicString(code)
         magicString.prepend(`${shebang}\n`)
       }
 
-      // Neither outputDirectives nor meta.shebang is present, no change is needed
+      // Neither directives nor a shebang is present, no change is needed
       if (!magicString) {
         return null
       }
