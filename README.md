@@ -8,6 +8,8 @@ A rollup plugin helps preserving shebang and string directives in your code.
 npm install rollup-preserve-directives
 ```
 
+Requires Rollup 4 or 5. Use version 1 for Rollup 2 or 3.
+
 ## Usage
 
 ```js
