@@ -193,11 +193,13 @@ function preserveDirectives(): Plugin {
       }
     },
 
+    // The directives rollup warns about are the ones this plugin moves to the
+    // top of each chunk. Every other log passes through as it is.
     onLog(level, log) {
       if (log.code === 'MODULE_LEVEL_DIRECTIVE' && level === 'warn') {
         return false
       }
-      return this.warn(log)
+      return
     },
   }
 }

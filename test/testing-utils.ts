@@ -12,7 +12,6 @@ interface BuildTestOption {
   sourcemap?: boolean,
   dir?: string,
   external?: ExternalOption
-  version?: number,
   otherPlugins?: RollupPlugin[]
 }
 
@@ -25,10 +24,10 @@ export const tester = async (
     sourcemap = false,
     dir = path.resolve(__dirname, 'fixtures'),
     external = DEFAULT_EXTERNAL,
-    version,
     otherPlugins = []
   }: BuildTestOption = {}
 ) => {
+  const warnings: string[] = [];
   const build = await rollupImpl({
     input: (() => {
       if (typeof input === 'string') {
@@ -44,17 +43,14 @@ export const tester = async (
     })() as any,
     plugins: [...otherPlugins, preserveDirective(), swc()] as any, // rollup 2 & rollup 3 type is incompatible
     external,
-    onwarn(warning, warn) {
-      if (version === 2) {
-        if (warning.code === 'MODULE_LEVEL_DIRECTIVE') {
-          return
-        }
-        warn(warning)
-      }
+    onwarn(warning) {
+      warnings.push(`${warning.code}: ${warning.message}`);
     }
   });
 
   const { output } = await build.generate({ format: 'esm', sourcemap });
+  // A plugin that is working well adds no warnings of its own.
+  expect(warnings).toEqual([]);
 
   return output.reduce<Record<string, string>>((acc, cur) => {
     if ('code' in cur) {
